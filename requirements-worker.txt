@@ -1,0 +1,7 @@
+# Installed on each Raspberry Pi (64-bit OS) during `provision`.
+# torchvision is only needed for the MNIST example; the synthetic example needs
+# torch alone.
+torch>=2.0
+torchvision>=0.15
+numpy>=1.21            # required by torch.distributed.broadcast_object_list (checkpoint resume)
+PyYAML>=6.0

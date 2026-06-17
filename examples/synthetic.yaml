@@ -1,0 +1,23 @@
+# Self-contained smoke-test config (no downloads). Great for local_sim.
+model:
+  module: examples.synthetic
+  factory: build_model
+  args: { in_features: 20, hidden: 64, num_classes: 3 }
+
+dataset:
+  module: examples.synthetic
+  factory: build_dataset
+  args: { n_samples: 4096, in_features: 20, num_classes: 3 }
+
+optimizer:
+  name: Adam
+  args: { lr: 0.005 }
+
+loss:
+  name: CrossEntropyLoss
+
+training:
+  epochs: 10
+  batch_size: 64
+  checkpoint_every: 2
+  num_workers: 0

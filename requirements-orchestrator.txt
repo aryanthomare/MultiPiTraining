@@ -1,0 +1,3 @@
+# Install on the Windows control PC:  pip install -r requirements-orchestrator.txt
+paramiko>=3.0
+PyYAML>=6.0

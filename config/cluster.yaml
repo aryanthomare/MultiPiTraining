@@ -1,0 +1,26 @@
+# Cluster inventory for the orchestrator.
+#
+# Each Pi is reached as <user>@<host>, e.g. rpi0@rpi0.local (mDNS / .local
+# hostnames — make sure avahi/Bonjour resolution works on your LAN). The user
+# is set per-node here because each Pi logs in as its own account; paths use
+# '~' so they land in each user's home dir.
+#
+# The node with the lowest node_rank (0) becomes the rendezvous master:
+# every other Pi connects to its host:master_port for torchrun rendezvous.
+
+master_port: 29500
+remote_dir: ~/multipi          # where framework code is synced on each Pi
+venv_dir: ~/multipi-venv       # python venv created during provisioning
+
+ssh:
+  # Per-node 'user' below overrides this. Use ONE auth method:
+  # key_filename (recommended), password, or unset for SSH agent / default keys.
+  key_filename: ~/.ssh/id_rsa
+  password: null
+  port: 22
+
+nodes:
+  - { host: rpi0.local, user: rpi0, node_rank: 0 }   # master / rank 0
+  - { host: rpi1.local, user: rpi1, node_rank: 1 }
+  - { host: rpi2.local, user: rpi2, node_rank: 2 }
+  - { host: rpi3.local, user: rpi3, node_rank: 3 }

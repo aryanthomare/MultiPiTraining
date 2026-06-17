@@ -1,0 +1,24 @@
+# MNIST CNN config. Run `distribute-data --data-dir ./data` after a local
+# download, or set download:true to let each Pi fetch it.
+model:
+  module: examples.mnist
+  factory: build_model
+  args: { num_classes: 10 }
+
+dataset:
+  module: examples.mnist
+  factory: build_dataset
+  args: { root: ./data, download: true }
+
+optimizer:
+  name: SGD
+  args: { lr: 0.01, momentum: 0.9 }
+
+loss:
+  name: CrossEntropyLoss
+
+training:
+  epochs: 5
+  batch_size: 64
+  checkpoint_every: 1
+  num_workers: 0
