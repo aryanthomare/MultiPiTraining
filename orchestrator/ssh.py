@@ -5,11 +5,38 @@ Remote (Pi) paths are POSIX strings; local paths use ``pathlib``.
 """
 from __future__ import annotations
 
+import socket
 import time
 from pathlib import Path, PurePosixPath
 from typing import Callable, Iterable, Optional
 
 import paramiko
+
+
+def _ipv4_socket(host: str, port: int, timeout: int) -> Optional[socket.socket]:
+    """Open a TCP socket to ``host`` over IPv4, or return None if unavailable.
+
+    mDNS ``.local`` names commonly resolve to *both* an IPv6 link-local address
+    and an IPv4 one, and on Windows ``getaddrinfo`` often returns the IPv6 entry
+    first. paramiko would then try that link-local address and the handshake gets
+    reset ("Error reading SSH protocol banner", WinError 10054). Connecting the
+    IPv4 socket ourselves and handing it to paramiko sidesteps that. If the host
+    has no IPv4 address (e.g. an IPv6 literal), we return None and let paramiko
+    resolve normally.
+    """
+    try:
+        infos = socket.getaddrinfo(host, port, socket.AF_INET, socket.SOCK_STREAM)
+    except socket.gaierror:
+        return None
+    for af, socktype, proto, _, addr in infos:
+        sock = socket.socket(af, socktype, proto)
+        sock.settimeout(timeout)
+        try:
+            sock.connect(addr)
+            return sock
+        except OSError:
+            sock.close()
+    return None
 
 
 class PiConnection:
@@ -28,6 +55,9 @@ class PiConnection:
         self.user = user
         self.client = paramiko.SSHClient()
         self.client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+        # Prefer IPv4: dual-stack .local names otherwise hand paramiko an IPv6
+        # link-local address first, which resets mid-banner on Windows.
+        sock = _ipv4_socket(host, port, timeout)
         self.client.connect(
             hostname=host,
             port=port,
@@ -37,6 +67,7 @@ class PiConnection:
             timeout=timeout,
             allow_agent=True,
             look_for_keys=key_filename is None and password is None,
+            sock=sock,
         )
         self._sftp: Optional[paramiko.SFTPClient] = None
 

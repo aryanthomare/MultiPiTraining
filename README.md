@@ -31,6 +31,7 @@ Windows PC (orchestrator)            4x Raspberry Pi 4  (gloo all-reduce ring)
 | `worker/` | each Pi | DDP training loop, config registry, checkpoint, metrics |
 | `examples/` | both | `synthetic` (no deps) and `mnist` model/dataset factories + YAML |
 | `tools/local_sim.py` | Windows | Run N gloo workers locally to test without hardware |
+| `webapp/` | Windows | Web dashboard: live device health + run orchestrator actions |
 | `config/cluster.yaml` | Windows | Pi inventory (hosts, SSH creds, paths) |
 
 ## Prerequisites
@@ -99,6 +100,36 @@ Re-running `train` auto-resumes from the latest checkpoint. Pull it back with:
 python -m orchestrator.cli fetch-checkpoint --out checkpoints/latest.pt
 ```
 
+## Web dashboard
+
+A browser dashboard that monitors every device in the active `config/cluster.yaml`
+and drives the orchestrator with a live view of what's happening.
+
+```powershell
+pip install -r requirements-web.txt   # fastapi + uvicorn (plus the orchestrator reqs)
+python -m webapp                       # serves http://127.0.0.1:8000
+```
+
+What it gives you:
+
+- **Live device monitor** — one card per Pi in the active config, polled over SSH
+  every few seconds: online/offline, CPU temperature, 1-min load vs. core count,
+  memory use, and uptime. Unreachable Pis are shown offline rather than dropping off.
+- **Run actions** — pick `provision`, `distribute-code`, `distribute-data`,
+  `train` (with a dropdown of `examples/*.yaml` configs), or `fetch-checkpoint`,
+  and launch it. One action runs at a time; **Stop** kills `torchrun` on every node.
+- **Live training metrics** — rank 0's `@METRIC` stream is parsed into a live loss
+  curve and an epoch table (loss / samples-per-sec / seconds).
+- **Live log** — all orchestrator output streams into a console in real time.
+
+Everything updates over a single WebSocket, so multiple browser tabs stay in sync.
+
+| Option | Default | Purpose |
+|--------|---------|---------|
+| `--host` / `--port` | `127.0.0.1:8000` | bind address (use `--host 0.0.0.0` to reach it from your LAN) |
+| `MULTIPI_CLUSTER` env | `config/cluster.yaml` | point at a different cluster inventory |
+| `MULTIPI_POLL` env | `5` | device poll interval in seconds |
+
 ## Train your own model
 
 Add a module with the two factories and a YAML pointing at it — nothing in
@@ -122,6 +153,39 @@ training:  { epochs: 5, batch_size: 64, checkpoint_every: 1 }
 
 Test it locally first: `python tools/local_sim.py --nproc 4 --config mymodels/net.yaml`.
 
+## Heterogeneous Pis (different RAM)
+
+Pis of different sizes can train together without skewing the model. By default,
+each rank's per-step **batch size is sized to its capacity** (total RAM), so a
+bigger Pi does proportionally more work, while every rank still runs the same
+number of optimizer steps per epoch (required — gloo all-reduce is lockstep).
+Each rank's gradient is then reweighted by its batch share, so the aggregated
+update is exactly what a single machine would compute over the combined global
+batch — i.e. **no bias** from the uneven split. The model itself stays replicated
+on every Pi (data parallelism); "proportional" refers to each node's contribution
+to the shared weights, not the model size.
+
+Equal-RAM clusters are unaffected: the split collapses back to plain uniform DDP.
+
+| Knob | Where | Default | Effect |
+|------|-------|---------|--------|
+| `training.heterogeneous` | config YAML | `true` | set `false` to force an equal split |
+| `batch_size` | config YAML | — | reference *per-rank* batch; the global per-step batch is `batch_size × num_nodes`, redistributed by capacity |
+| `MULTIPI_CAPACITY` | env, per node | total RAM | override a node's capacity weight (any positive number) |
+
+Rank 0 emits a `plan` line at startup showing the chosen split, e.g.:
+
+```
+[monitor] heterogeneous split: capacities=['2.0GB', '2.0GB', '4.0GB', '8.0GB'] \
+          batch_sizes=[32, 32, 64, 128] steps/epoch=16 global_batch=256
+```
+
+Simulate uneven nodes locally (no Pis) by passing per-rank weights:
+
+```powershell
+python tools/local_sim.py --nproc 4 --config examples/synthetic.yaml --capacities 2,2,4,8
+```
+
 ## Notes & limits
 
 - One process per Pi (4 ranks total); per-Pi parallelism via CPU threads.
@@ -129,3 +193,6 @@ Test it locally first: `python tools/local_sim.py --nproc 4 --config mymodels/ne
   `launch.build_torchrun_cmd` to a c10d elastic `--rdzv_*` endpoint.
 - The model must fit in a single Pi's RAM (data parallelism replicates it). For
   models too large for one Pi, pipeline/model parallelism would be a follow-up.
+- Heterogeneous nodes are balanced by RAM-proportional batch size, not by compute
+  speed. If your Pis differ more in CPU than memory, override per-node weights via
+  `MULTIPI_CAPACITY` (e.g. set it to a benchmarked throughput instead of RAM).

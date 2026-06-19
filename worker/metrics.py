@@ -27,6 +27,21 @@ def all_reduce_mean(value: float) -> float:
     return tensor.item() / get_world_size()
 
 
+def all_reduce_weighted_mean(value: float, weight: float) -> float:
+    """Weighted average of a scalar across ranks (Σ value*weight / Σ weight).
+
+    Used for reporting loss when ranks process different numbers of samples, so
+    a bigger-batch node counts proportionally more — matching how the gradient
+    is aggregated. Falls back to the raw value when single-process.
+    """
+    if not is_distributed():
+        return value
+    tensor = torch.tensor([value * weight, weight], dtype=torch.float64)
+    dist.all_reduce(tensor, op=dist.ReduceOp.SUM)
+    weighted_sum, total_weight = tensor.tolist()
+    return weighted_sum / total_weight if total_weight else value
+
+
 def emit(record: dict) -> None:
     """Emit a metric record from rank 0 as a parseable JSON line."""
     if is_master():

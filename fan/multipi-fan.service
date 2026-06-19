@@ -1,0 +1,32 @@
+# systemd unit for the temperature-driven fan controller.
+#
+# The fan node and GPIO pin come from config/cluster.yaml (fan.controller_host /
+# fan.pwm_pin), so you only edit User and the paths here to match that Pi -- it
+# is set for rpi3 (the current fan.controller_host):
+#
+#   sudo cp ~/multipi/fan/multipi-fan.service /etc/systemd/system/
+#   sudo nano /etc/systemd/system/multipi-fan.service     # set User + paths
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now multipi-fan.service
+#   journalctl -u multipi-fan.service -f                  # watch it run
+#
+[Unit]
+Description=MultiPi temperature-driven PWM fan controller
+# It SSHes to the other Pis for their temps, so prefer a network to be up --
+# but it still cools on the local reading if peers are unreachable.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=rpi3
+WorkingDirectory=/home/rpi3/multipi
+# Creates /run/multipi-fan (owned by User) where the live duty is published for
+# the dashboard. Host + pin are read from config/cluster.yaml.
+RuntimeDirectory=multipi-fan
+ExecStart=/home/rpi3/multipi-venv/bin/python -m fan.controller
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

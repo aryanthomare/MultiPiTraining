@@ -25,12 +25,17 @@ if REPO_ROOT not in sys.path:
 import torch.multiprocessing as mp  # noqa: E402
 
 
-def _worker(rank: int, world_size: int, config_path: str, checkpoint_dir: str, master_port: int) -> None:
+def _worker(rank: int, world_size: int, config_path: str, checkpoint_dir: str,
+            master_port: int, capacities=None) -> None:
     os.environ["RANK"] = str(rank)
     os.environ["WORLD_SIZE"] = str(world_size)
     os.environ["MASTER_ADDR"] = "127.0.0.1"
     os.environ["MASTER_PORT"] = str(master_port)
     os.environ.setdefault("OMP_NUM_THREADS", "1")
+    # Simulate heterogeneous nodes: each rank advertises a different capacity so
+    # the proportional-sharding path can be exercised without real Pis.
+    if capacities:
+        os.environ["MULTIPI_CAPACITY"] = str(capacities[rank % len(capacities)])
 
     from worker import distributed as D, train
     from worker.config import load_config
@@ -50,11 +55,18 @@ def main() -> None:
     parser.add_argument("--config", required=True)
     parser.add_argument("--checkpoint-dir", default="checkpoints/local_sim")
     parser.add_argument("--master-port", type=int, default=29500)
+    parser.add_argument(
+        "--capacities", default=None,
+        help="comma-separated per-rank capacity weights to simulate uneven RAM, "
+             "e.g. '2,2,4,8' (cycled if shorter than --nproc)",
+    )
     args = parser.parse_args()
+
+    capacities = [float(x) for x in args.capacities.split(",")] if args.capacities else None
 
     mp.spawn(
         _worker,
-        args=(args.nproc, args.config, args.checkpoint_dir, args.master_port),
+        args=(args.nproc, args.config, args.checkpoint_dir, args.master_port, capacities),
         nprocs=args.nproc,
         join=True,
     )

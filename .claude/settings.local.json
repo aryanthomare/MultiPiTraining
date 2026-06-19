@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(.venv/Scripts/python.exe tools/local_sim.py --nproc 4 --config examples/synthetic.yaml --capacities 2,2,4,8 --checkpoint-dir checkpoints/hetero_test)"
+    ]
+  }
+}

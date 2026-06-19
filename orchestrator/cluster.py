@@ -31,6 +31,10 @@ class Cluster:
     remote_dir: str = "~/multipi"
     venv_dir: str = "~/multipi-venv"
     master_port: int = 29500
+    # Fan control: the node that drives the PWM fan and which GPIO pin it uses.
+    # ``fan_host`` is None when no fan is configured (falls back to the master).
+    fan_host: str | None = None
+    fan_pin: int = 18
 
     @property
     def master(self) -> Node:
@@ -60,6 +64,7 @@ class Cluster:
 def load_cluster(path: str) -> Cluster:
     data = load_yaml(path)
     ssh = data.get("ssh", {}) or {}
+    fan = data.get("fan", {}) or {}
     nodes = [
         Node(host=n["host"], node_rank=int(n["node_rank"]), user=n.get("user"))
         for n in data["nodes"]
@@ -73,4 +78,6 @@ def load_cluster(path: str) -> Cluster:
         remote_dir=data.get("remote_dir", "~/multipi"),
         venv_dir=data.get("venv_dir", "~/multipi-venv"),
         master_port=int(data.get("master_port", 29500)),
+        fan_host=fan.get("controller_host"),
+        fan_pin=int(fan.get("pwm_pin", 18)),
     )

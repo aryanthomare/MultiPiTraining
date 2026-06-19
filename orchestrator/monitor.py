@@ -32,6 +32,14 @@ class Monitor:
                 f"[monitor] started: world_size={record.get('world_size')} "
                 f"epochs={record.get('epochs')} resume_from_epoch={record.get('start_epoch')}"
             )
+        elif event == "plan":
+            caps = record.get("capacities", [])
+            gb = [f"{c / 1e9:.1f}GB" for c in caps] if caps and max(caps) > 1e8 else caps
+            print(
+                f"[monitor] heterogeneous split: capacities={gb} "
+                f"batch_sizes={record.get('batch_sizes')} "
+                f"steps/epoch={record.get('steps')} global_batch={record.get('global_batch')}"
+            )
         elif event == "epoch":
             self.epochs.append(record)
             print(

@@ -1,0 +1,5 @@
+# Install on the Windows control PC for the dashboard:
+#   pip install -r requirements-web.txt
+# (also needs requirements-orchestrator.txt for paramiko / PyYAML)
+fastapi>=0.110
+uvicorn[standard]>=0.27

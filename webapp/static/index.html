@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>MultiPiTraining — Cluster Dashboard</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #161b22; --panel2: #1c2330; --border: #2b3340;
+    --text: #e6edf3; --muted: #8b97a7; --accent: #2f81f7; --good: #3fb950;
+    --warn: #d29922; --bad: #f85149; --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+    font-family: -apple-system, "Segoe UI", system-ui, sans-serif; }
+  header { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap;
+    padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--panel); }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; }
+  header .meta { color: var(--muted); font-size: 12.5px; font-family: var(--mono); }
+  #conn { margin-left: auto; font-size: 12.5px; display: flex; align-items: center; gap: 7px; }
+  .layout { display: grid; grid-template-columns: 1fr 360px; gap: 16px; padding: 16px 20px; }
+  @media (max-width: 1000px) { .layout { grid-template-columns: 1fr; } }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; }
+  .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .06em;
+    color: var(--muted); margin: 0; padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .pad { padding: 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; background: var(--muted); }
+  .dot.on { background: var(--good); box-shadow: 0 0 7px var(--good); }
+  .dot.off { background: var(--bad); }
+
+  /* Devices */
+  .devices { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+  .device { background: var(--panel2); border: 1px solid var(--border); border-radius: 9px; padding: 12px; }
+  .device.offline { opacity: .55; }
+  .device .top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .device .host { font-weight: 600; font-family: var(--mono); font-size: 13.5px; }
+  .device .rank { margin-left: auto; font-size: 11px; color: var(--muted);
+    border: 1px solid var(--border); padding: 1px 7px; border-radius: 999px; }
+  .device .rank.master { color: var(--accent); border-color: var(--accent); }
+  .stat { display: flex; justify-content: space-between; font-size: 12.5px; padding: 3px 0; }
+  .stat .k { color: var(--muted); }
+  .stat .v { font-family: var(--mono); }
+  .bar { height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; margin-top: 3px; }
+  .bar > span { display: block; height: 100%; background: var(--accent); }
+  .temp-good { color: var(--good); } .temp-warn { color: var(--warn); } .temp-bad { color: var(--bad); }
+
+  /* Controls */
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  select, input[type=text] { width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 7px; padding: 8px 10px; font-size: 13px; font-family: var(--mono); }
+  .btns { display: flex; gap: 8px; margin-top: 14px; }
+  button { flex: 1; cursor: pointer; border: 1px solid var(--border); border-radius: 7px;
+    background: var(--accent); color: #fff; padding: 9px; font-size: 13px; font-weight: 600; }
+  button.secondary { background: var(--panel2); color: var(--text); }
+  button.danger { background: var(--bad); }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .runstate { margin-top: 12px; font-size: 12.5px; font-family: var(--mono); color: var(--muted); }
+  .runstate b { color: var(--text); }
+  .badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; }
+  .badge.running { background: rgba(47,129,247,.18); color: var(--accent); }
+  .badge.done { background: rgba(63,185,80,.18); color: var(--good); }
+  .badge.error { background: rgba(248,81,73,.18); color: var(--bad); }
+  .badge.idle { background: var(--panel2); color: var(--muted); }
+
+  /* Metrics + log */
+  canvas { width: 100%; height: 130px; display: block; }
+  #temp-chart, #load-chart, #fan-chart { height: 140px; }
+  .hist-legend { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+  .hist-legend .item { display: flex; align-items: center; gap: 6px; font-size: 12px; font-family: var(--mono); color: var(--muted); }
+  .hist-legend .swatch { width: 11px; height: 3px; border-radius: 2px; }
+  .hist-label { font-size: 11px; color: var(--muted); margin-bottom: 3px; text-transform: uppercase; letter-spacing: .05em; }
+  .metrics-table { width: 100%; font-size: 12px; font-family: var(--mono); border-collapse: collapse; }
+  .metrics-table th, .metrics-table td { text-align: right; padding: 3px 6px; }
+  .metrics-table th { color: var(--muted); font-weight: 500; }
+  .metrics-table td:first-child, .metrics-table th:first-child { text-align: left; }
+  #log { font-family: var(--mono); font-size: 12px; line-height: 1.55; background: #0a0e14;
+    border-radius: 8px; padding: 10px; height: 320px; overflow-y: auto; white-space: pre-wrap; word-break: break-word; }
+  #log .l-error { color: var(--bad); } #log .l-monitor { color: var(--good); }
+  #log .l-rank { color: var(--accent); } #log .muted { color: var(--muted); }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 6px 2px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>MultiPiTraining</h1>
+  <span class="meta" id="cluster-meta">loading…</span>
+  <span id="conn"><span class="dot" id="conn-dot"></span><span id="conn-text">connecting</span></span>
+</header>
+
+<div class="layout">
+  <div class="col-main">
+    <div class="card" style="margin-bottom:16px">
+      <h2>Devices — active config</h2>
+      <div class="pad"><div class="devices" id="devices"><div class="empty">waiting for first poll…</div></div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h2>Temperature &amp; load history</h2>
+      <div class="pad">
+        <div id="hist-legend" class="hist-legend"></div>
+        <div class="hist-label">CPU temperature (°C)</div>
+        <canvas id="temp-chart" width="900" height="140"></canvas>
+        <div class="hist-label" style="margin-top:10px">Load average — 1 min</div>
+        <canvas id="load-chart" width="900" height="140"></canvas>
+        <div class="hist-label" style="margin-top:10px">Fan PWM — % duty</div>
+        <canvas id="fan-chart" width="900" height="140"></canvas>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:16px">
+      <h2>Training metrics (live)</h2>
+      <div class="pad">
+        <canvas id="chart" width="900" height="130"></canvas>
+        <table class="metrics-table" id="metrics">
+          <thead><tr><th>epoch</th><th>loss</th><th>samples/s</th><th>sec</th></tr></thead>
+          <tbody><tr><td colspan="4" class="empty">no metrics yet — run a training job</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Live log</h2>
+      <div class="pad"><div id="log"><span class="muted">connect to stream output…</span></div></div>
+    </div>
+  </div>
+
+  <div class="col-side">
+    <div class="card">
+      <h2>Run an action</h2>
+      <div class="pad">
+        <label for="action">Action</label>
+        <select id="action"></select>
+
+        <div id="config-row">
+          <label for="config">Training config</label>
+          <select id="config"></select>
+        </div>
+
+        <div id="ckpt-row">
+          <label for="ckpt">Checkpoint dir (remote-relative)</label>
+          <input type="text" id="ckpt" value="checkpoints" />
+        </div>
+
+        <div id="data-row" style="display:none">
+          <label for="data">Local data dir (for distribute-data)</label>
+          <input type="text" id="data" placeholder="./data" />
+        </div>
+
+        <div class="btns">
+          <button id="run-btn">Run</button>
+          <button id="stop-btn" class="danger" style="flex:0 0 90px">Stop</button>
+        </div>
+
+        <div class="runstate" id="runstate">
+          status <span class="badge idle" id="run-badge">idle</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let STATE = null;
+let chartData = []; // {epoch, loss}
+
+// ---- WebSocket with auto-reconnect ---------------------------------------
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => setConn(true);
+  ws.onclose = () => { setConn(false); setTimeout(connect, 1500); };
+  ws.onerror = () => ws.close();
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+}
+function setConn(ok) {
+  $("conn-dot").className = "dot " + (ok ? "on" : "off");
+  $("conn-text").textContent = ok ? "live" : "reconnecting";
+}
+
+// ---- Event handling ------------------------------------------------------
+const devices = {}; // host -> latest device event
+function handle(ev) {
+  switch (ev.type) {
+    case "snapshot":
+      (ev.devices || []).forEach((d) => { devices[d.host] = d; });
+      renderDevices();
+      for (const h in histories) delete histories[h];
+      const dh = ev.device_history || {};
+      for (const h in dh) histories[h] = dh[h].slice();
+      drawHistories();
+      (ev.logs || []).forEach(addLog);
+      chartData = (ev.metrics || []).filter(m => m.event === "epoch")
+        .map(m => ({ epoch: m.epoch, loss: m.loss }));
+      (ev.metrics || []).forEach(renderMetricRow);
+      drawChart();
+      if (ev.run) renderRun(ev.run);
+      break;
+    case "device":
+      devices[ev.host] = ev;
+      renderDevices();
+      pushHistory(ev);
+      drawHistories();
+      break;
+    case "log": addLog(ev); break;
+    case "metric":
+      if (ev.event === "epoch") { chartData.push({ epoch: ev.epoch, loss: ev.loss }); drawChart(); }
+      renderMetricRow(ev);
+      break;
+    case "metrics_reset": chartData = []; clearMetrics(); drawChart(); break;
+    case "run": renderRun(ev); break;
+  }
+}
+
+// ---- Devices -------------------------------------------------------------
+function tempClass(t) { return t == null ? "" : t < 60 ? "temp-good" : t < 75 ? "temp-warn" : "temp-bad"; }
+function fmtUptime(s) {
+  if (s == null) return "—";
+  const d = Math.floor(s/86400), h = Math.floor(s%86400/3600), m = Math.floor(s%3600/60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`;
+}
+function fmtBytes(b) { return b == null ? "—" : (b/1073741824).toFixed(2) + " GB"; }
+
+function renderDevices() {
+  const order = Object.values(devices).sort((a, b) => a.rank - b.rank);
+  if (!order.length) return;
+  $("devices").innerHTML = order.map((d) => {
+    const memPct = (d.mem_total && d.mem_used) ? Math.round(d.mem_used / d.mem_total * 100) : 0;
+    const load = d.load ? d.load[0].toFixed(2) : "—";
+    const loadPct = (d.load && d.cpus) ? Math.min(100, Math.round(d.load[0] / d.cpus * 100)) : 0;
+    return `<div class="device ${d.online ? "" : "offline"}">
+      <div class="top">
+        <span class="dot ${d.online ? "on" : "off"}"></span>
+        <span class="host">${d.host}</span>
+        <span class="rank ${d.role === "master" ? "master" : ""}">rank ${d.rank}${d.role === "master" ? " ·m" : ""}</span>
+      </div>
+      ${d.online ? `
+        <div class="stat"><span class="k">CPU temp</span><span class="v ${tempClass(d.temp_c)}">${d.temp_c != null ? d.temp_c + " °C" : "—"}</span></div>
+        ${d.fan_duty != null ? `<div class="stat"><span class="k">fan PWM</span><span class="v">${Math.round(d.fan_duty * 100)} %</span></div>
+        <div class="bar"><span style="width:${Math.round(d.fan_duty * 100)}%"></span></div>` : ""}
+        <div class="stat"><span class="k">load (1m)</span><span class="v">${load} / ${d.cpus ?? "?"}</span></div>
+        <div class="bar"><span style="width:${loadPct}%"></span></div>
+        <div class="stat"><span class="k">memory</span><span class="v">${fmtBytes(d.mem_used)} / ${fmtBytes(d.mem_total)}</span></div>
+        <div class="bar"><span style="width:${memPct}%"></span></div>
+        <div class="stat"><span class="k">uptime</span><span class="v">${fmtUptime(d.uptime_s)}</span></div>
+      ` : `<div class="stat"><span class="k">unreachable</span><span class="v" style="color:var(--bad)">offline</span></div>
+           <div class="empty" style="font-size:11px">${(d.error || "").slice(0, 60)}</div>`}
+    </div>`;
+  }).join("");
+}
+
+// ---- Metrics + chart -----------------------------------------------------
+function clearMetrics() {
+  $("metrics").querySelector("tbody").innerHTML =
+    `<tr><td colspan="4" class="empty">no metrics yet — run a training job</td></tr>`;
+}
+function renderMetricRow(m) {
+  const tb = $("metrics").querySelector("tbody");
+  if (tb.querySelector(".empty")) tb.innerHTML = "";
+  if (m.event === "start") { addLogText("monitor", `started: world_size=${m.world_size} epochs=${m.epochs}`); return; }
+  if (m.event !== "epoch") return;
+  const tr = document.createElement("tr");
+  tr.innerHTML = `<td>${m.epoch}</td><td>${m.loss.toFixed(4)}</td><td>${Math.round(m.samples_per_sec)}</td><td>${m.seconds.toFixed(1)}</td>`;
+  tb.prepend(tr);
+  while (tb.children.length > 30) tb.removeChild(tb.lastChild);
+}
+// ---- Temperature / load history (multi-line, one line per Pi) ------------
+const HOST_COLORS = ["#2f81f7", "#3fb950", "#d29922", "#db61a2", "#a371f7", "#f85149", "#39c5cf", "#e3b341"];
+const HIST_CAP = 400;          // client-side cap per host (server keeps ~360)
+const histories = {};          // host -> [{ts, temp_c, load}]
+
+function orderedHosts() {
+  return Object.keys(histories).sort((a, b) => {
+    const ra = devices[a] ? devices[a].rank : null, rb = devices[b] ? devices[b].rank : null;
+    if (ra != null && rb != null) return ra - rb;
+    return a < b ? -1 : 1;
+  });
+}
+function hostColor(host) {
+  const i = orderedHosts().indexOf(host);
+  return HOST_COLORS[(i < 0 ? 0 : i) % HOST_COLORS.length];
+}
+function pushHistory(ev) {
+  const arr = histories[ev.host] || (histories[ev.host] = []);
+  arr.push({ ts: ev.ts, temp_c: ev.temp_c, load: ev.load ? ev.load[0] : null, fan_duty: ev.fan_duty });
+  if (arr.length > HIST_CAP) arr.splice(0, arr.length - HIST_CAP);
+}
+function fmtSpan(s) { return s < 90 ? Math.round(s) + "s" : Math.round(s / 60) + "m"; }
+
+function renderLegend() {
+  $("hist-legend").innerHTML = orderedHosts().map((h) =>
+    `<span class="item"><span class="swatch" style="background:${hostColor(h)}"></span>${h}</span>`).join("");
+}
+function drawHistories() {
+  renderLegend();
+  drawTimeSeries("temp-chart", (s) => s.temp_c, 0);
+  drawTimeSeries("load-chart", (s) => s.load, 2);
+  drawTimeSeries("fan-chart", (s) => s.fan_duty != null ? s.fan_duty * 100 : null, 0);
+}
+function drawTimeSeries(canvasId, accessor, decimals) {
+  const c = $(canvasId), ctx = c.getContext("2d");
+  const W = c.width, H = c.height, padL = 38, padR = 10, padT = 10, padB = 16;
+  ctx.clearRect(0, 0, W, H);
+  const hosts = orderedHosts();
+  let tMin = Infinity, tMax = -Infinity, vMin = Infinity, vMax = -Infinity, any = false;
+  hosts.forEach((h) => histories[h].forEach((s) => {
+    if (s.ts == null) return;
+    tMin = Math.min(tMin, s.ts); tMax = Math.max(tMax, s.ts);
+    const v = accessor(s);
+    if (v != null) { vMin = Math.min(vMin, v); vMax = Math.max(vMax, v); any = true; }
+  }));
+  if (!any || tMax <= tMin) {
+    ctx.fillStyle = "#8b97a7"; ctx.font = "12px monospace";
+    ctx.fillText("collecting samples…", padL, H / 2);
+    return;
+  }
+  let span = vMax - vMin;
+  if (span < 1e-6) { vMin -= 1; vMax += 1; }
+  else { vMin -= span * 0.12; vMax += span * 0.12; }
+  span = vMax - vMin;
+  const x = (t) => padL + (t - tMin) / (tMax - tMin) * (W - padL - padR);
+  const y = (v) => padT + (1 - (v - vMin) / span) * (H - padT - padB);
+
+  ctx.font = "10px monospace"; ctx.lineWidth = 1;
+  [vMax, (vMin + vMax) / 2, vMin].forEach((v) => {
+    const yy = y(v);
+    ctx.strokeStyle = "#2b3340"; ctx.globalAlpha = 0.35;
+    ctx.beginPath(); ctx.moveTo(padL, yy); ctx.lineTo(W - padR, yy); ctx.stroke();
+    ctx.globalAlpha = 1; ctx.fillStyle = "#8b97a7"; ctx.fillText(v.toFixed(decimals), 2, yy + 3);
+  });
+  hosts.forEach((h) => {
+    ctx.strokeStyle = hostColor(h); ctx.lineWidth = 1.6; ctx.beginPath();
+    let started = false;
+    histories[h].forEach((s) => {
+      const v = accessor(s);
+      if (s.ts == null || v == null) { started = false; return; }  // gap on offline/missing
+      const px = x(s.ts), py = y(v);
+      started ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      started = true;
+    });
+    ctx.stroke();
+  });
+  ctx.fillStyle = "#8b97a7";
+  ctx.fillText(fmtSpan(tMax - tMin) + " window", W - padR - 78, H - 4);
+}
+
+function drawChart() {
+  const c = $("chart"), ctx = c.getContext("2d");
+  const W = c.width, H = c.height, pad = 22;
+  ctx.clearRect(0, 0, W, H);
+  if (chartData.length < 2) {
+    ctx.fillStyle = "#8b97a7"; ctx.font = "12px monospace";
+    ctx.fillText("loss curve appears here", pad, H / 2);
+    return;
+  }
+  const losses = chartData.map(d => d.loss);
+  const lo = Math.min(...losses), hi = Math.max(...losses), span = hi - lo || 1;
+  const x = (i) => pad + i / (chartData.length - 1) * (W - 2 * pad);
+  const y = (v) => H - pad - (v - lo) / span * (H - 2 * pad);
+  ctx.strokeStyle = "#2b3340"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(pad, H - pad); ctx.lineTo(W - pad, H - pad); ctx.stroke();
+  ctx.strokeStyle = "#2f81f7"; ctx.lineWidth = 2; ctx.beginPath();
+  chartData.forEach((d, i) => i ? ctx.lineTo(x(i), y(d.loss)) : ctx.moveTo(x(i), y(d.loss)));
+  ctx.stroke();
+  ctx.fillStyle = "#2f81f7";
+  chartData.forEach((d, i) => { ctx.beginPath(); ctx.arc(x(i), y(d.loss), 2.5, 0, 7); ctx.fill(); });
+  ctx.fillStyle = "#8b97a7"; ctx.font = "10px monospace";
+  ctx.fillText(hi.toFixed(3), 2, y(hi) + 3); ctx.fillText(lo.toFixed(3), 2, y(lo) + 3);
+}
+
+// ---- Log -----------------------------------------------------------------
+function addLogText(source, line) { addLog({ source, line }); }
+function addLog(ev) {
+  const log = $("log");
+  if (log.querySelector(".muted")) log.innerHTML = "";
+  const span = document.createElement("div");
+  let cls = "";
+  if (ev.source === "error" || /ERROR|FAILED|Traceback/.test(ev.line)) cls = "l-error";
+  else if (ev.source === "orchestrator" && /\[monitor\]/.test(ev.line)) cls = "l-monitor";
+  else if (/\[rank\d/.test(ev.line)) cls = "l-rank";
+  span.className = cls;
+  span.textContent = ev.line;
+  log.appendChild(span);
+  while (log.children.length > 600) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+// ---- Run state + controls ------------------------------------------------
+function renderRun(run) {
+  const badge = $("run-badge");
+  const status = run.status || "idle";
+  badge.className = "badge " + status;
+  badge.textContent = run.action ? `${status} · ${run.action}` : status;
+  const running = status === "running";
+  $("run-btn").disabled = running;
+  $("run-btn").textContent = running ? "Running…" : "Run";
+}
+
+function syncRows() {
+  const a = $("action").value;
+  $("config-row").style.display = a === "train" ? "" : "none";
+  $("ckpt-row").style.display = (a === "train" || a === "fetch-checkpoint") ? "" : "none";
+  $("data-row").style.display = a === "distribute-data" ? "" : "none";
+}
+
+async function loadState() {
+  STATE = await (await fetch("/api/state")).json();
+  $("cluster-meta").textContent =
+    `${STATE.world_size} nodes · ${STATE.cluster_path.split(/[\\/]/).pop()} · master :${STATE.master_port}`;
+  $("action").innerHTML = STATE.actions.map(a => `<option value="${a}">${a}</option>`).join("");
+  $("action").value = STATE.actions.includes("train") ? "train" : STATE.actions[0];
+  $("config").innerHTML = STATE.configs.length
+    ? STATE.configs.map(c => `<option value="${c}">${c}</option>`).join("")
+    : `<option value="">(no configs found)</option>`;
+  if (STATE.run) renderRun(STATE.run);
+  syncRows();
+}
+
+$("action").addEventListener("change", syncRows);
+
+$("run-btn").addEventListener("click", async () => {
+  const body = {
+    action: $("action").value,
+    config: $("config").value || null,
+    checkpoint_dir: $("ckpt").value || "checkpoints",
+    data_dir: $("data").value || null,
+  };
+  const res = await fetch("/api/run", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const j = await res.json();
+  if (!j.ok) addLogText("error", `cannot start: ${j.error || j.message}`);
+});
+
+$("stop-btn").addEventListener("click", async () => {
+  await fetch("/api/stop", { method: "POST" });
+});
+
+loadState();
+connect();
+window.addEventListener("resize", () => { drawChart(); drawHistories(); });
+</script>
+</body>
+</html>

@@ -1,4 +1,12 @@
 # Installed on each Raspberry Pi (64-bit OS) during `provision`.
+#
+# The Pis are CPU-only (no NVIDIA GPU), so install PyTorch from its CPU wheel
+# index. The default Linux torch wheels declare the entire CUDA stack
+# (cuda-toolkit, nvidia-*-cu13, triton — several GB) as hard dependencies, which
+# is pure dead weight on a Pi and balloons the venv to ~4.7 GB. The `+cpu` wheels
+# from the index below omit all of it (venv drops to a few hundred MB).
+--extra-index-url https://download.pytorch.org/whl/cpu
+
 # torchvision is only needed for the MNIST example; the synthetic example needs
 # torch alone.
 torch>=2.0

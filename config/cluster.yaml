@@ -15,12 +15,19 @@ venv_dir: ~/multipi-venv       # python venv created during provisioning
 ssh:
   # Per-node 'user' below overrides this. Use ONE auth method:
   # key_filename (recommended), password, or unset for SSH agent / default keys.
-  key_filename: ~/.ssh/id_rsa
+  key_filename: ~/.ssh/id_ed25519
   password: null
   port: 22
 
 nodes:
-  - { host: rpi0.local, user: rpi0, node_rank: 0 }   # master / rank 0
-  - { host: rpi1.local, user: rpi1, node_rank: 1 }
-  - { host: rpi2.local, user: rpi2, node_rank: 2 }
-  - { host: rpi3.local, user: rpi3, node_rank: 3 }
+  - { host: 10.0.0.10, user: rpi0, node_rank: 0 }   # master / rank 0
+  - { host: 10.0.0.11, user: rpi1, node_rank: 1 }
+  - { host: 10.0.0.12, user: rpi2, node_rank: 2 }
+  - { host: 10.0.0.13, user: rpi3, node_rank: 3 }
+
+# Fan control: one node has a PWM fan (via a MOSFET) wired to a GPIO pin and
+# blows across all four Pis. fan/controller.py runs on that node at boot (see
+# fan/multipi-fan.service) and drives the fan from the hottest CPU temperature.
+fan:
+  controller_host: 10.0.0.13   # which node drives the fan (must be one of nodes above)
+  pwm_pin: 18                  # BCM GPIO pin connected to the MOSFET gate

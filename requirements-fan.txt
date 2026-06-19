@@ -1,0 +1,17 @@
+# Extra deps for the single Pi that runs the fan controller (fan/controller.py).
+# The fan Pi is also a worker, so install these into its existing worker venv:
+#
+#     ~/multipi-venv/bin/pip install -r ~/multipi/requirements-fan.txt
+#
+# Easiest: run fan/setup.sh ON the target Pi -- it installs the apt build
+# prerequisites and these deps in one go.
+#
+# NOTE: lgpio has no prebuilt wheel for newer Pythons (e.g. 3.13) on piwheels, so
+# pip compiles it from source. That needs swig, Python headers, and the lgpio C
+# library to link against -- install all three first:
+#     sudo apt-get install -y swig python3-dev liblgpio-dev
+#
+gpiozero>=2.0      # PWM output device
+lgpio>=0.2         # gpiozero's pin backend on Raspberry Pi OS Bookworm (64-bit)
+paramiko>=3.0      # SSH to the other three Pis to read their CPU temps
+PyYAML>=6.0        # parse config/cluster.yaml (already a worker dep)
